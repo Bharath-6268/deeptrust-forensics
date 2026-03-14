@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DeepTrust — Deepfake Attribution System</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0a0e1a;
+      color: #e0e6f0;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0d1b2a, #1a2744);
+      border-bottom: 1px solid #1e3a5f;
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    header .logo { font-size: 1.6rem; font-weight: 700; color: #4fc3f7; letter-spacing: 1px; }
+    header .subtitle { font-size: 0.8rem; color: #7a9bc0; margin-top: 2px; }
+    header .badge {
+      margin-left: auto;
+      background: #0e2d4a;
+      border: 1px solid #1e5f8a;
+      color: #4fc3f7;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+    }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 40px 20px; }
+
+    /* Upload Zone */
+    .upload-zone {
+      border: 2px dashed #1e4a7a;
+      border-radius: 16px;
+      background: #0d1b2a;
+      padding: 60px 40px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: #4fc3f7;
+      background: #0f2035;
+    }
+    .upload-zone input { display: none; }
+    .upload-icon { font-size: 3rem; margin-bottom: 16px; }
+    .upload-zone h2 { font-size: 1.2rem; color: #c5d8ee; margin-bottom: 8px; }
+    .upload-zone p { font-size: 0.85rem; color: #5a7a9a; }
+
+    .btn-upload {
+      margin-top: 20px;
+      display: inline-block;
+      background: linear-gradient(135deg, #0066cc, #0099ff);
+      color: white;
+      padding: 12px 28px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+    .btn-upload:hover { opacity: 0.85; }
+
+    /* Loading */
+    #loading {
+      display: none;
+      text-align: center;
+      padding: 60px 20px;
+    }
+    .spinner {
+      width: 56px; height: 56px;
+      border: 4px solid #1e3a5f;
+      border-top-color: #4fc3f7;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+      margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-steps { font-size: 0.85rem; color: #5a8ab0; margin-top: 8px; }
+
+    /* Results */
+    #results { display: none; }
+
+    .verdict-card {
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      border: 1px solid;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .verdict-card.LOW    { background: #0a1f14; border-color: #1a5c2e; }
+    .verdict-card.MEDIUM { background: #1a1500; border-color: #6b5c00; }
+    .verdict-card.HIGH   { background: #1a0e0a; border-color: #7a2e00; }
+    .verdict-card.CRITICAL { background: #1a0a0a; border-color: #a01010; }
+
+    .verdict-icon { font-size: 3rem; }
+    .verdict-text .verdict-label { font-size: 0.75rem; color: #7a9bc0; text-transform: uppercase; letter-spacing: 1px; }
+    .verdict-text .verdict-value { font-size: 1.6rem; font-weight: 700; margin: 4px 0; }
+    .verdict-value.LOW    { color: #4caf50; }
+    .verdict-value.MEDIUM { color: #ffc107; }
+    .verdict-value.HIGH   { color: #ff7043; }
+    .verdict-value.CRITICAL { color: #ef5350; }
+
+    .trust-score-wrap { margin-left: auto; text-align: center; }
+    .trust-score-wrap .score-label { font-size: 0.75rem; color: #7a9bc0; text-transform: uppercase; letter-spacing: 1px; }
+    .trust-score-wrap .score-value { font-size: 2.8rem; font-weight: 800; line-height: 1; }
+    .trust-score-wrap .score-sub { font-size: 0.8rem; color: #5a7a9a; }
+
+    .score-bar-wrap { margin: 16px 0 4px; }
+    .score-bar {
+      height: 8px;
+      background: #1a2744;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .score-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 1s ease-out;
+    }
+
+    /* Explanation box */
+    .explanation-box {
+      background: #0d1b2a;
+      border: 1px solid #1e3a5f;
+      border-radius: 12px;
+      padding: 18px 22px;
+      margin-bottom: 24px;
+      font-size: 0.88rem;
+      line-height: 1.7;
+      color: #a8c0d8;
+    }
+    .explanation-box strong { color: #c5d8ee; }
+
+    /* Criteria grid */
+    .criteria-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 600px) { .criteria-grid { grid-template-columns: 1fr; } }
+
+    .criteria-card {
+      background: #0d1b2a;
+      border: 1px solid #1e3a5f;
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .criteria-card .c-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .criteria-card .c-name { font-size: 0.8rem; font-weight: 600; color: #7ab0cc; text-transform: uppercase; letter-spacing: 0.5px; }
+    .criteria-card .c-score { font-size: 1.2rem; font-weight: 700; }
+    .criteria-card .c-bar {
+      height: 6px; background: #1a2744; border-radius: 3px; overflow: hidden; margin-bottom: 10px;
+    }
+    .criteria-card .c-bar-fill { height: 100%; border-radius: 3px; }
+    .criteria-card .c-detail { font-size: 0.78rem; color: #5a7a9a; margin-bottom: 8px; }
+    .criteria-card .c-flags { list-style: none; }
+    .criteria-card .c-flags li {
+      font-size: 0.78rem;
+      color: #d4906a;
+      padding: 3px 0 3px 16px;
+      position: relative;
+    }
+    .criteria-card .c-flags li::before {
+      content: '⚠';
+      position: absolute;
+      left: 0;
+      font-size: 0.7rem;
+    }
+    .criteria-card .c-flags.clean li { color: #5ab87a; }
+    .criteria-card .c-flags.clean li::before { content: '✓'; }
+
+    /* Reset */
+    .btn-reset {
+      background: #0d1b2a;
+      border: 1px solid #1e3a5f;
+      color: #4fc3f7;
+      padding: 10px 24px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      transition: background 0.2s;
+    }
+    .btn-reset:hover { background: #0f2035; }
+
+    .file-preview {
+      font-size: 0.82rem;
+      color: #5a7a9a;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">🔍 DeepTrust</div>
+    <div class="subtitle">Deepfake Trust & Attribution System</div>
+  </div>
+  <div class="badge">Cyberthon '26 · SRM University</div>
+</header>
+
+<div class="container">
+
+  <!-- Upload -->
+  <div id="upload-section">
+    <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <input type="file" id="file-input" accept="image/*,video/*" onchange="handleFile(this.files[0])"/>
+      <div class="upload-icon">📁</div>
+      <h2>Upload Image or Video for Analysis</h2>
+      <p>Drag & drop or click to browse · Supports JPG, PNG, MP4, AVI, MOV</p>
+      <button class="btn-upload" onclick="event.stopPropagation(); document.getElementById('file-input').click()">
+        Choose File
+      </button>
+    </div>
+    <div class="file-preview" id="file-preview"></div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p style="color:#7ab0cc; font-size:1rem;">Analyzing media forensics...</p>
+    <div class="loading-steps" id="loading-step">Initializing pipeline</div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="verdict-card" id="verdict-card">
+      <div class="verdict-icon" id="verdict-icon"></div>
+      <div class="verdict-text">
+        <div class="verdict-label">Verdict</div>
+        <div class="verdict-value" id="verdict-value"></div>
+        <div class="verdict-label" style="margin-top:4px">Risk Level: <span id="risk-level"></span></div>
+      </div>
+      <div class="trust-score-wrap">
+        <div class="score-label">Trust Score</div>
+        <div class="trust-score-value score-value" id="trust-score"></div>
+        <div class="score-sub">out of 100</div>
+        <div class="score-bar-wrap">
+          <div class="score-bar">
+            <div class="score-bar-fill" id="score-bar-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="explanation-box" id="explanation-box"></div>
+
+    <div class="criteria-grid" id="criteria-grid"></div>
+
+    <button class="btn-reset" onclick="resetUI()">← Analyze Another File</button>
+  </div>
+
+</div>
+
+<script>
+  const BACKEND_URL = 'http://localhost:5000';
+
+  const criteriaNames = {
+    metadata: 'Metadata Integrity',
+    face_detection: 'Face Detection (MTCNN)',
+    frequency_analysis: 'Frequency Analysis (FFT)',
+    efficientnet_analysis: 'EfficientNet Features'
+  };
+
+  const scoreColor = (s) => {
+    if (s >= 75) return '#4caf50';
+    if (s >= 50) return '#ffc107';
+    if (s >= 30) return '#ff7043';
+    return '#ef5350';
+  };
+
+  const verdictIcon = { LOW: '✅', MEDIUM: '⚠️', HIGH: '🚨', CRITICAL: '💀' };
+
+  // Drag & drop
+  const dz = document.getElementById('drop-zone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    handleFile(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(file) {
+    if (!file) return;
+    document.getElementById('file-preview').textContent = `Selected: ${file.name} (${(file.size/1024/1024).toFixed(2)} MB)`;
+    uploadFile(file);
+  }
+
+  const loadingMessages = [
+    'Extracting metadata...', 'Running face detection (MTCNN)...',
+    'Performing FFT frequency analysis...', 'Running EfficientNet feature extraction...',
+    'Computing trust score...'
+  ];
+
+  function uploadFile(file) {
+    document.getElementById('upload-section').style.display = 'none';
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('results').style.display = 'none';
+
+    let msgIdx = 0;
+    const stepEl = document.getElementById('loading-step');
+    const interval = setInterval(() => {
+      stepEl.textContent = loadingMessages[msgIdx % loadingMessages.length];
+      msgIdx++;
+    }, 1800);
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    fetch(`${BACKEND_URL}/analyze`, { method: 'POST', body: formData })
+      .then(r => r.json())
+      .then(data => {
+        clearInterval(interval);
+        if (data.error) { alert('Error: ' + data.error); resetUI(); return; }
+        renderResults(data);
+      })
+      .catch(err => {
+        clearInterval(interval);
+        alert('Could not connect to backend. Make sure Flask is running on port 5000.\n\n' + err);
+        resetUI();
+      });
+  }
+
+  function renderResults(data) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('results').style.display = 'block';
+
+    const risk = data.risk_level;
+    const card = document.getElementById('verdict-card');
+    card.className = `verdict-card ${risk}`;
+
+    document.getElementById('verdict-icon').textContent = verdictIcon[risk] || '🔍';
+    const vv = document.getElementById('verdict-value');
+    vv.textContent = data.verdict;
+    vv.className = `verdict-value ${risk}`;
+    document.getElementById('risk-level').textContent = risk;
+
+    const ts = data.trust_score;
+    document.getElementById('trust-score').textContent = ts;
+    document.getElementById('trust-score').style.color = scoreColor(ts);
+
+    setTimeout(() => {
+      const fill = document.getElementById('score-bar-fill');
+      fill.style.width = ts + '%';
+      fill.style.background = scoreColor(ts);
+    }, 100);
+
+    document.getElementById('explanation-box').innerHTML =
+      `<strong>Analysis Summary:</strong><br>${data.explanation}`;
+
+    const grid = document.getElementById('criteria-grid');
+    grid.innerHTML = '';
+
+    const order = ['metadata', 'face_detection', 'frequency_analysis', 'efficientnet_analysis'];
+    order.forEach(key => {
+      const c = data.criteria[key];
+      if (!c) return;
+      const hasFlags = c.flags && c.flags.length > 0;
+      const flagsHTML = hasFlags
+        ? c.flags.map(f => `<li>${f}</li>`).join('')
+        : '<li>No anomalies detected</li>';
+
+      grid.innerHTML += `
+        <div class="criteria-card">
+          <div class="c-header">
+            <span class="c-name">${criteriaNames[key] || key}</span>
+            <span class="c-score" style="color:${scoreColor(c.score)}">${c.score}</span>
+          </div>
+          <div class="c-bar">
+            <div class="c-bar-fill" style="width:${c.score}%; background:${scoreColor(c.score)}"></div>
+          </div>
+          <div class="c-detail">${c.detail || ''}</div>
+          <ul class="c-flags ${hasFlags ? '' : 'clean'}">${flagsHTML}</ul>
+        </div>`;
+    });
+  }
+
+  function resetUI() {
+    document.getElementById('upload-section').style.display = 'block';
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('results').style.display = 'none';
+    document.getElementById('file-preview').textContent = '';
+    document.getElementById('file-input').value = '';
+  }
+</script>
+
+</body>
+</html>
